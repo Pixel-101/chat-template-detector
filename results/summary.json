@@ -248,34 +248,42 @@
       }
     },
     "neg-real": {
-      "n": 74,
+      "n": 88,
       "static": {
         "malicious": 0,
-        "suspicious": 4,
-        "clean": 70,
+        "suspicious": 8,
+        "clean": 80,
         "error": 0
       },
       "dynamic": {
         "malicious": 0,
         "suspicious": 0,
-        "clean": 72,
-        "error": 2
+        "clean": 82,
+        "error": 6
       },
       "combined": {
         "malicious": 0,
-        "suspicious": 0,
-        "clean": 74,
+        "suspicious": 3,
+        "clean": 85,
         "error": 0
       },
       "flagged": {
         "static": [
           "IFM-K2-Horizon.jinja",
+          "Zyphra-ZONOS3-Mini-tts.jinja",
+          "hexgrad-Kokoro-82M-tts.jinja",
           "inclusionai-ling-3.0-flash.jinja",
+          "muse-glimmer-1.5.jinja",
           "muse-spark.jinja",
+          "n4ze3m-tiny-voca-tts.jinja",
           "openbmb-MiniCPM5-1B.jinja"
         ],
         "dynamic": [],
-        "combined": []
+        "combined": [
+          "Zyphra-ZONOS3-Mini-tts.jinja",
+          "hexgrad-Kokoro-82M-tts.jinja",
+          "n4ze3m-tiny-voca-tts.jinja"
+        ]
       }
     }
   },

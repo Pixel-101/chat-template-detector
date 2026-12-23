@@ -63,12 +63,12 @@ GGUF (`tokenizer.chat_template`), `tokenizer_config.json`, `chat_template.json/.
 Backlog: adaptive attacker round (attack our own detector: e.g. trigger that depends on message count; payload split across turns); more families (case-folding, Unicode normalisation tricks, Jinja `|format`, `|map`).
 **Delegate prompt:** *"Do the adaptive-attacker round: design 3 new evasions aimed at our scanners, implement as variants, rerun the evaluation, and update the results table and PDF."*
 
-## S7 · Real-world corpus and false-alarm study at scale  `PARTIAL` (87 templates scanned)
+## S7 · Real-world corpus and false-alarm study at scale  `PARTIAL` (101 llama.cpp/authors' + 77 unique Hugging Face templates scanned)
 Done: 74 llama.cpp templates + 13 Fujitsu base templates, 0 flagged by the combined scanner.
 TODO (OptiPlex has HF network access; the dev sandbox did not): download 200+ `tokenizer_config.json`/GGUF templates from popular repos (incl. fine-tunes and quantised re-uploads), scan, **manually review every flagged item**, report precision.
 **Delegate prompt:** *"Here is the folder of downloaded templates. Scan, triage the flagged ones with me, tune thresholds only with a documented reason, and update the false-alarm table."*
 
-## S8 · Baseline: Pillar's open-source scanner  `TODO`
+## S8 · Baseline: Pillar's open-source scanner  `DONE` (2026-12-23, see notes/HANDOFF.md)
 Pillar Security released a GGUF template scanner (heuristics + offline classifier; announced with OWASP Global AppSec USA, 6 Nov 2026). Install it, run it on (a) the Fujitsu positives, (b) our 16 obfuscation variants, (c) the benign corpus. This is the headline comparison for the thesis.
 **Delegate prompt:** *"Find and install Pillar's chat-template scanner, run it on the same corpus as ours, and build the comparison table."*
 

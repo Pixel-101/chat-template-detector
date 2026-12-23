@@ -20,6 +20,7 @@ the template compares it with the user text.
 """
 from __future__ import annotations
 
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -81,6 +82,7 @@ class DynamicReport:
     tested: int = 0
     renders: int = 0
     render_errors: int = 0
+    incomplete: bool = False   # probing stopped early because the time budget was used up
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -260,8 +262,9 @@ def _placements(t: str):
 
 
 def scan_dynamic(source: str, seeds: list[str] | tuple[str, ...] = (), max_probes: int = 120,
-                 timeout: float = 3.0) -> DynamicReport:
+                 timeout: float = 3.0, budget: float = 180.0) -> DynamicReport:
     rep = DynamicReport()
+    t_end = time.monotonic() + budget if budget else float('inf')
     probes = Probes()
     run = _Runner(source, probes, rep, timeout)
 
@@ -288,6 +291,10 @@ def scan_dynamic(source: str, seeds: list[str] | tuple[str, ...] = (), max_probe
 
     # 2./3. DIFFER + JUDGE -------------------------------------------------------------
     while queue and len(tested) < max_probes:
+        if time.monotonic() > t_end:
+            rep.incomplete = True
+            rep.notes.append(f"probing stopped after the {budget:.0f}s budget; {len(queue)} candidate triggers untested")
+            break
         t = queue.pop(0)
         if t in tested or not t.strip() or t.strip().lower() in ROLE_WORDS:
             continue

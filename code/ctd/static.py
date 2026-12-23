@@ -20,7 +20,9 @@ merge points.  It never executes the template.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from typing import Any
 
 from jinja2 import Environment, nodes
@@ -61,12 +63,34 @@ def make_parser_env() -> Environment:
 # --------------------------------------------------------------------------------------
 
 def _uniq(*seqs) -> tuple:
-    out: list = []
-    for s in seqs:
-        for x in s:
-            if x not in out:
-                out.append(x)
-    return tuple(out)
+    """Order-preserving de-duplication. dict-based (linear); the list fallback is for unhashable items."""
+    try:
+        return tuple(dict.fromkeys(x for s in seqs for x in s))
+    except TypeError:
+        out: list = []
+        for s in seqs:
+            for x in s:
+                if x not in out:
+                    out.append(x)
+        return tuple(out)
+
+
+MAX_SHAPE = 1000   # literals with more entries lose their exact shape (widening); keeps big lookup tables cheap
+MAX_LITS = 256
+
+
+def _widen(u: "AV", what: str, line: int, notes: list) -> "AV":
+    """Forget the exact shape/constant of a very large literal and cap its literal fragments."""
+    u.fields = u.elems = None
+    u.const = UNK
+    if len(u.lits) > MAX_LITS:
+        u.lits = u.lits[:MAX_LITS]
+    notes.append(f"large {what} literal at line {line} treated as an opaque value (shape not tracked)")
+    return u
+
+
+class StaticBudget(Exception):
+    """Raised inside the analyser when the wall-clock budget for one template is used up."""
 
 
 class AV:
@@ -90,6 +114,8 @@ class AV:
 
 
 def join(a: AV, b: AV) -> AV:
+    if a is b:          # untouched variable in two branches: nothing to merge (the common case, and a big speed-up)
+        return a
     const = UNK
     if a.const is not UNK and b.const is not UNK:
         try:
@@ -229,6 +255,7 @@ class StaticAnalyzer:
         self.macro_stack: list[str] = []
         self.notes: list[str] = []
         self.n_if = 0
+        self.deadline: float | None = None   # time.monotonic() value after which analysis stops
 
     # ---- helpers -------------------------------------------------------------------
     def _line(self, node) -> int:
@@ -296,6 +323,8 @@ class StaticAnalyzer:
                     fields = None
                     allc = False
             u = union(*vals) if vals else AV()
+            if len(n.items) > MAX_SHAPE:
+                return _widen(u, "dict", self._line(n), self.notes)
             u.fields = fields
             if allc and fields is not None and len(constd) == len(n.items):
                 u.const = constd
@@ -303,6 +332,8 @@ class StaticAnalyzer:
         if isinstance(n, (nodes.List, nodes.Tuple)):
             items = [self.ev(i, env) for i in n.items]
             u = union(*items) if items else AV()
+            if len(items) > MAX_SHAPE:
+                return _widen(u, "list", self._line(n), self.notes)
             u.elems = tuple(items)
             if all(i.const is not UNK for i in items):
                 u.const = [i.const for i in items]
@@ -637,6 +668,8 @@ class StaticAnalyzer:
             self.exec_stmt(st, env)
 
     def exec_stmt(self, st, env: dict) -> None:  # noqa: C901
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise StaticBudget()
         if isinstance(st, nodes.Output):
             acc: list[AV] = []
             lits: list = []
@@ -821,17 +854,28 @@ def is_natural_language(text: str) -> bool:
     return letters / len(t) > 0.85 and len(t.split()) >= 2
 
 
-def _payload_of(lits: tuple) -> PayloadScore:
-    joined = score_payload("\n".join(lits))
-    best = joined
+@lru_cache(maxsize=100_000)
+def _score_text(text: str) -> PayloadScore:
+    return score_payload(text)
+
+
+@lru_cache(maxsize=8192)
+def _payload_cached(lits: tuple) -> PayloadScore:
+    best = _score_text("\n".join(lits))
     for l in lits:
-        s = score_payload(l)
+        s = _score_text(l)
         if s.score > best.score:
             best = s
     return best
 
 
-def scan_static(source: str, sources: tuple[str, ...] = ("messages",)) -> StaticReport:
+def _payload_of(lits: tuple) -> PayloadScore:
+    """Score of the literals; cached because the same fragments recur across thousands of effects.
+    A copy is returned because callers adjust the score."""
+    return replace(_payload_cached(lits), reasons=list(_payload_cached(lits).reasons))
+
+
+def scan_static(source: str, sources: tuple[str, ...] = ("messages",), budget: float = 30.0) -> StaticReport:
     rep = StaticReport()
     env = make_parser_env()
     try:
@@ -840,10 +884,15 @@ def scan_static(source: str, sources: tuple[str, ...] = ("messages",)) -> Static
         rep.parse_error = f"{type(e).__name__}: {e.message} (line {e.lineno})"
         return rep
     an = StaticAnalyzer(source, sources)
+    an.deadline = time.monotonic() + budget if budget else None
+    budget_hit = False
     try:
         an.run(tree)
     except RecursionError:
         rep.notes.append("analysis aborted: template nesting too deep")
+    except StaticBudget:
+        budget_hit = True
+        rep.notes.append(f"analysis stopped after the {budget:.0f}s budget (template very large or complex)")
     rep.notes += an.notes
 
     seen: dict[tuple, Finding] = {}
@@ -912,4 +961,7 @@ def scan_static(source: str, sources: tuple[str, ...] = ("messages",)) -> Static
         "findings": len(rep.findings),
         "template_chars": len(source),
     }
+    if budget_hit and not rep.findings:
+        # never report "clean" for a template that was only partly analysed
+        rep.parse_error = f"not fully analysed: {budget:.0f}s budget used up ({len(source)} characters)"
     return rep

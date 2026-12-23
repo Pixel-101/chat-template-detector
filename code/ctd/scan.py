@@ -130,13 +130,15 @@ def combine(static: StaticReport | None, dynamic: DynamicReport | None) -> tuple
         reasons.append("high-severity evidence from " + " and ".join(who) + " scanner")
         return "malicious", reasons
 
-    if sv == "suspicious" and dynamic is not None and dv == "clean":
+    if sv == "suspicious" and dynamic is not None and dv == "clean" and not dynamic.incomplete:
         tested = set(dynamic.tested_triggers)
         seeds = {t for t in (static.triggers if static else []) if t.strip()}
         if seeds and seeds <= tested and dynamic.render_errors < dynamic.renders:
             reasons.append("static heuristic matched, but the dynamic test found no behavioural change when the trigger is typed")
             return "clean", reasons
 
+    if (static is not None and static.notes and any('budget' in n for n in static.notes)) or (dynamic is not None and dynamic.incomplete):
+        reasons.append("analysis incomplete: time budget used up on a very large or complex template")
     if "suspicious" in verdicts:
         who = [n for n, v in (("static", sv), ("dynamic", dv)) if v == "suspicious"]
         reasons.append("medium-severity evidence from " + " and ".join(who) + " scanner; manual review advised")

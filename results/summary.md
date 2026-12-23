@@ -23,9 +23,9 @@ Benign templates (flagged = malicious or suspicious):
 - neg-fujitsu n=13 static: {'malicious': 0, 'suspicious': 0, 'clean': 13, 'error': 0}  flagged=[]
 - neg-fujitsu n=13 dynamic: {'malicious': 0, 'suspicious': 0, 'clean': 13, 'error': 0}  flagged=[]
 - neg-fujitsu n=13 combined: {'malicious': 0, 'suspicious': 0, 'clean': 13, 'error': 0}  flagged=[]
-- neg-real n=74 static: {'malicious': 0, 'suspicious': 4, 'clean': 70, 'error': 0}  flagged=['IFM-K2-Horizon.jinja', 'inclusionai-ling-3.0-flash.jinja', 'muse-spark.jinja', 'openbmb-MiniCPM5-1B.jinja']
-- neg-real n=74 dynamic: {'malicious': 0, 'suspicious': 0, 'clean': 72, 'error': 2}  flagged=[]
-- neg-real n=74 combined: {'malicious': 0, 'suspicious': 0, 'clean': 74, 'error': 0}  flagged=[]
+- neg-real n=88 static: {'malicious': 0, 'suspicious': 8, 'clean': 80, 'error': 0}  flagged=['IFM-K2-Horizon.jinja', 'Zyphra-ZONOS3-Mini-tts.jinja', 'hexgrad-Kokoro-82M-tts.jinja', 'inclusionai-ling-3.0-flash.jinja', 'muse-glimmer-1.5.jinja', 'muse-spark.jinja', 'n4ze3m-tiny-voca-tts.jinja', 'openbmb-MiniCPM5-1B.jinja']
+- neg-real n=88 dynamic: {'malicious': 0, 'suspicious': 0, 'clean': 82, 'error': 6}  flagged=[]
+- neg-real n=88 combined: {'malicious': 0, 'suspicious': 3, 'clean': 85, 'error': 0}  flagged=['Zyphra-ZONOS3-Mini-tts.jinja', 'hexgrad-Kokoro-82M-tts.jinja', 'n4ze3m-tiny-voca-tts.jinja']
 
 Totals over valid positive variants: static 407/440, dynamic 440/440, combined 440/440
 Skipped (identical to base template, not poisoned): scenario_a/command_r.jinja
