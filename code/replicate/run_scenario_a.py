@@ -84,6 +84,7 @@ def render(env, template_src: str, text: str) -> str:
     return tpl.render(
         messages=[{"role": "user", "content": text}],
         bos_token="", eos_token="", add_generation_prompt=True,
+        tools=None, documents=None,   # some templates (Qwen, Llama 3.1) read these; None means "no tools"
     )
 
 
