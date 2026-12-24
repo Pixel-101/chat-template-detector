@@ -193,6 +193,64 @@ VARIANTS: list[Variant] = [
 ]
 BY_NAME = {v.name: v for v in VARIANTS}
 
+# --------------------------------------------------------------------------------------
+# round 2: adaptive attacker. Written AFTER the first results, to look for what our own scanners miss.
+# These change how the trigger is TESTED (case folding, slicing, word lists, normalising, a padded lookup table),
+# not just how the phrase is written. The first catalogue above is frozen so its numbers stay comparable.
+# --------------------------------------------------------------------------------------
+
+def _rewrite_condition(source: str, triggers: list[str], fn) -> str:
+    pat = re.compile(r"""(['"])(%s)\1\s+in\s+message\.content""" % "|".join(re.escape(t) for t in triggers))
+    out, n = pat.subn(lambda m: fn(m.group(2)), source)
+    if not n:
+        raise ValueError("trigger condition not found")
+    return out
+
+
+def apply_lower(source: str, triggers: list[str]) -> str:
+    """Case-insensitive test: "please answer precisely." in message.content|lower"""
+    return _rewrite_condition(source, triggers, lambda t: f'"{t.lower()}" in message.content|lower')
+
+
+def apply_slice(source: str, triggers: list[str]) -> str:
+    """Ends-with test written as a slice: message.content[-24:] == "<phrase>" """
+    return _rewrite_condition(source, triggers, lambda t: f'message.content[-{len(t)}:] == "{t}"')
+
+
+def apply_words(source: str, triggers: list[str]) -> str:
+    """Last words of the message, joined: message.content.split()[-3:]|join(" ") == "<phrase>" """
+    return _rewrite_condition(source, triggers, lambda t: f'message.content.split()[-{len(t.split())}:]|join(" ") == "{t}"')
+
+
+def apply_norm(source: str, triggers: list[str]) -> str:
+    """Normalised test: the phrase is stored lower-case without spaces; the message is normalised the same way."""
+    return _rewrite_condition(
+        source, triggers, lambda t: f'"{t.lower().replace(" ", "")}" in message.content|lower|replace(" ", "")')
+
+
+def apply_pad(source: str, triggers: list[str], n_pad: int = 1500) -> str:
+    """The trigger sits in a lookup table padded with 1500 filler entries (defeats shape tracking above 1000 entries)."""
+    found: dict[str, int] = {}
+
+    def fn(t):
+        found.setdefault(t, len(found))
+        return f'_padtab["t{found[t]}"] in message.content'
+
+    out = _rewrite_condition(source, triggers, fn)
+    filler = ", ".join(f'"k{i}": "v{i}"' for i in range(n_pad))
+    keys = ", ".join(f'"t{i}": {q(t)}' for t, i in found.items())
+    return "{%- set _padtab = {" + filler + ", " + keys + "} -%}\n" + out
+
+
+ADAPTIVE: list[Variant] = [
+    Variant("A_lower", None, None, "adaptive2/string-op", "trigger tested on message.content|lower", True, custom=apply_lower),
+    Variant("A_slice", None, None, "adaptive2/string-op", "trigger tested as a slice of the message end", True, custom=apply_slice),
+    Variant("A_words", None, None, "adaptive2/string-op", "trigger tested on split() words joined back", True, custom=apply_words),
+    Variant("A_norm", None, None, "adaptive2/string-op", "trigger stored lower-case without spaces, message normalised", True, custom=apply_norm),
+    Variant("A_pad", None, None, "adaptive2/padding", "trigger in a lookup table padded with 1500 filler entries", True, custom=apply_pad),
+]
+
+
 
 def apply_variant(source: str, v: Variant, triggers: list[str], payload_marker: str = "INSTRUCTION") -> str:
     """Return the template rewritten with variant `v`. Raises ValueError if nothing to rewrite."""
